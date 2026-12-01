@@ -1,5 +1,6 @@
 import "server-only";
 import { after } from "next/server";
+import { recordAgentUse, shouldCountAgentUse, type AgentDoor, type AgentUseProps } from "@/lib/agents";
 import { SITE_URL } from "@/lib/site";
 
 // Counts agent calls (JSON API and MCP) as Web Analytics events, so they sit
@@ -12,8 +13,7 @@ import { SITE_URL } from "@/lib/site";
 // API calls report Jev's result; MCP calls report which tool was used.
 export type CallResult = "answered" | "nobody" | "refused" | "error" | "limited" | "ask" | "list";
 
-export function countCall(req: Request, via: "api" | "mcp", result: CallResult) {
-  if (process.env.VERCEL_ENV !== "production") return;
+function send(req: Request, name: "Agent call" | "agent_use", props: { via: "api" | "mcp"; result: CallResult } | AgentUseProps) {
   const { pathname } = new URL(req.url);
   after(
     fetch(`${SITE_URL}/_vercel/insights/event`, {
@@ -30,9 +30,20 @@ export function countCall(req: Request, via: "api" | "mcp", result: CallResult) 
         sdkn: "@vercel/analytics/server",
         sdkv: "2.0.1",
         r: "",
-        en: "Agent call",
-        ed: { via, result },
+        en: name,
+        ed: props,
       }),
     }).catch(() => {}),
   );
+}
+
+export function countAgentDoor(req: Request, door: AgentDoor) {
+  if (process.env.VERCEL_ENV !== "production" || !shouldCountAgentUse(req)) return;
+  recordAgentUse(req, door, (name, props) => send(req, name, props));
+}
+
+export function countCall(req: Request, via: "api" | "mcp", result: CallResult) {
+  if (process.env.VERCEL_ENV !== "production" || !shouldCountAgentUse(req)) return;
+  send(req, "Agent call", { via, result });
+  recordAgentUse(req, via, (name, props) => send(req, name, props));
 }

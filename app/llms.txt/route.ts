@@ -1,7 +1,9 @@
+import { countAgentDoor } from "@/lib/count";
 import { EXAMPLES, HOME_URL, REPO_URL, SITE_URL } from "@/lib/site";
 
 // A plain-text guide for AI agents and crawlers (llms.txt convention).
-export function GET() {
+export function GET(req: Request) {
+  countAgentDoor(req, "llms_txt");
   const body = `# Jev!
 
 > A silly free game: ask anything about America’s 100 most famous politicians and watch them float or sink. Jev, TypeSafe AI’s decision model, scores all 100 with a yes/no probability each and picks the top. An open-source Jev demo. Jev’s opinion, not fact.
