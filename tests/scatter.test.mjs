@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { canScatter, scatter } from "../lib/scatter.ts";
+import { canScatter, placeScatterLabels, scatter } from "../lib/scatter.ts";
 import { isScatterFixture, scatterFixture } from "../lib/scatter-fixture.ts";
+import { verdictFor } from "../lib/verdict.ts";
 
 test("plots every face once in its party group without overlap", () => {
   const parties = {};
@@ -69,5 +70,56 @@ test("mobile and share cards scale the same fixture positions", () => {
     assert.ok(other);
     assert.ok(Math.abs((dot.x - 6.5) / 296 - (other.x - 10) / 580) < 1e-12, dot.id);
     assert.ok(Math.abs((dot.y - 6.5) / 387 - (other.y - 10) / 430) < 1e-12, dot.id);
+  }
+});
+
+test("fixture labels never cover a face or each other at supported widths", () => {
+  const roster = JSON.parse(readFileSync(new URL("../data/politicians.json", import.meta.url), "utf8"));
+  const byId = new Map(roster.map((person) => [person.id, person]));
+  const parties = Object.fromEntries(roster.map((person) => [person.id, person.party]));
+  const fixture = scatterFixture(roster);
+  const picks = verdictFor(fixture.scores, fixture.mode).ids;
+  const featured = picks.slice(0, 3);
+
+  for (const viewportWidth of [375, 390, 768, 1024]) {
+    const narrow = viewportWidth < 640;
+    const width = Math.min(viewportWidth, 768) - 76;
+    const height = narrow ? 330 : 360;
+    const size = narrow ? 13 : 18;
+    const faceSize = narrow ? 30 : 38;
+    const fontSize = narrow ? 9 : 11;
+    const dots = scatter(fixture.scores, parties, { width, height, size });
+    const circles = dots.map((dot) => ({
+      ...dot,
+      radius: featured.includes(dot.id) ? faceSize / 2 + 3 : picks.includes(dot.id) ? size / 2 + 2 : size / 2,
+    }));
+    const boxes = placeScatterLabels(
+      circles,
+      featured.map((id) => ({ id, text: byId.get(id).name, fontSize })),
+      { width, height, overflow: { top: 12, right: 16, bottom: 16, left: 44 } },
+    );
+    assert.equal(boxes.length, featured.length, `all featured labels fit at ${viewportWidth}px`);
+
+    for (const box of boxes) {
+      for (const circle of circles) {
+        const closestX = Math.max(box.x, Math.min(circle.x, box.x + box.width));
+        const closestY = Math.max(box.y, Math.min(circle.y, box.y + box.height));
+        assert.ok(
+          Math.hypot(circle.x - closestX, circle.y - closestY) >= circle.radius,
+          `${byId.get(box.id).name} label intersects ${byId.get(circle.id).name} at ${viewportWidth}px`,
+        );
+      }
+    }
+
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        assert.ok(
+          a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
+          `${byId.get(a.id).name} label intersects ${byId.get(b.id).name} label at ${viewportWidth}px`,
+        );
+      }
+    }
   }
 });

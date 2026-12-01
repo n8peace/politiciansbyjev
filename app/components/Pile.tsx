@@ -8,7 +8,7 @@ import FooterLink from "@/app/components/FooterLink";
 import Share from "@/app/components/Share";
 import { EXAMPLES, at } from "@/lib/site";
 import { LIKELY, pct, verdictFor, type Mode, type Verdict } from "@/lib/verdict";
-import { canScatter, scatter, type Party } from "@/lib/scatter";
+import { canScatter, placeScatterLabels, scatter, type Party } from "@/lib/scatter";
 
 export type Face = { id: string; name: string; role: string; party: Party; img: string; big: string };
 
@@ -347,8 +347,21 @@ export default function Pile({
     if (status !== "done" || !chartW || !canScatter(scores, mode)) return null;
     const height = narrow ? 330 : 360;
     const size = narrow ? 13 : 18;
-    return { height, size, dots: scatter(scores, parties, { width: chartW, height, size }) };
-  }, [status, chartW, scores, mode, narrow, parties]);
+    const faceSize = narrow ? 30 : 38;
+    const dots = scatter(scores, parties, { width: chartW, height, size });
+    const picked = new Set(picks);
+    const featured = new Set(picks.slice(0, 3));
+    const circles = dots.map((dot) => ({
+      ...dot,
+      radius: featured.has(dot.id) ? faceSize / 2 + 3 : picked.has(dot.id) ? size / 2 + 2 : size / 2,
+    }));
+    const labels = placeScatterLabels(
+      circles,
+      picks.slice(0, 3).map((id) => ({ id, text: byId.get(id)!.name, fontSize: narrow ? 9 : 11 })),
+      { width: chartW, height, overflow: { top: 12, right: 16, bottom: 16, left: 44 } },
+    );
+    return { height, size, dots, labels };
+  }, [status, chartW, scores, mode, narrow, parties, picks, byId]);
   const chartEl = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const el = chartEl.current;
@@ -973,6 +986,19 @@ export default function Pile({
                   {/* A still photo fills the chart cell while its face is up in the answer. */}
                   <div ref={chartEl} className="relative w-full border-y border-line" style={{ height: chart?.height ?? (narrow ? 330 : 360) }}>
                     <span aria-hidden className="absolute inset-x-0 top-1/2 border-t border-line" />
+                    {chart && (
+                      <svg
+                        aria-hidden
+                        className="pointer-events-none absolute inset-0 z-20 overflow-visible text-ink-faint"
+                        width={chartW}
+                        height={chart.height}
+                        viewBox={`0 0 ${chartW} ${chart.height}`}
+                      >
+                        {chart.labels.map((label) => (
+                          <line key={label.id} {...label.leader} stroke="currentColor" strokeWidth="1" />
+                        ))}
+                      </svg>
+                    )}
                     {chart?.dots.map((dot) => {
                       const rank = picks.indexOf(dot.id);
                       const featured = rank >= 0 && rank < 3;
@@ -986,14 +1012,26 @@ export default function Pile({
                               <img src={byId.get(dot.id)!.img} alt="" width={px} height={px} className="h-full w-full object-cover object-top" />
                             </span>
                           ) : slot(dot.id, px, false)}
-                          {featured && (
-                            <span aria-hidden className="absolute top-[calc(100%+3px)] left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-paper/95 px-1.5 py-0.5 text-[9px] leading-none font-semibold text-ink shadow-sm sm:text-[11px]">
-                              {byId.get(dot.id)!.name}
-                            </span>
-                          )}
                         </span>
                       );
                     })}
+                    {chart?.labels.map((label) => (
+                      <span
+                        key={label.id}
+                        aria-hidden
+                        className="absolute z-40 flex flex-col items-center justify-center rounded bg-paper/95 font-semibold text-ink shadow-sm"
+                        style={{
+                          left: label.x,
+                          top: label.y,
+                          width: label.width,
+                          height: label.height,
+                          fontSize: label.fontSize,
+                          lineHeight: `${label.fontSize}px`,
+                        }}
+                      >
+                        {label.lines.map((line) => <span key={line}>{line}</span>)}
+                      </span>
+                    ))}
                   </div>
                 </div>
                 <div aria-hidden className="ml-11 flex justify-between pt-1.5 text-xs text-ink-faint">

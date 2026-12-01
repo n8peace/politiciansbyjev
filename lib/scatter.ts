@@ -5,6 +5,19 @@
 export type Party = "D" | "R" | "I" | "Other" | "None";
 export type Dot = { id: string; x: number; y: number };
 export type UnitDot = Dot;
+export type ScatterCircle = Dot & { radius: number };
+export type ScatterLabelSide = "right" | "left" | "above" | "below";
+export type ScatterLabelPlacement = {
+  id: string;
+  lines: string[];
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fontSize: number;
+  side: ScatterLabelSide;
+  leader: { x1: number; y1: number; x2: number; y2: number };
+};
 
 export const canScatter = (scores: Record<string, number>, mode: string) =>
   mode === "normal" && Object.keys(scores).length >= 90;
@@ -168,4 +181,135 @@ export function scatter(
     x: size / 2 + x * (width - size),
     y: size / 2 + y * (height - size),
   }));
+}
+
+// Keep chart labels compact enough to sit beside their face. Two balanced
+// lines preserve the full name while leaving useful clear space on phones.
+function labelLines(text: string) {
+  const words = text.trim().split(/\s+/);
+  if (words.length < 2) return [text];
+
+  let best = [text];
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (let split = 1; split < words.length; split++) {
+    const lines = [words.slice(0, split).join(" "), words.slice(split).join(" ")];
+    const score = Math.max(...lines.map((line) => line.length)) * 3 + Math.abs(lines[0].length - lines[1].length);
+    if (score < bestScore) {
+      best = lines;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function labelSize(text: string, fontSize: number) {
+  const lines = labelLines(text);
+  // The fixed box is deliberately a little wider than Geist Sans at 600.
+  // Renderers use this exact box, so collision math and pixels stay in sync.
+  const width = Math.ceil(Math.max(...lines.map((line) => line.length)) * fontSize * 0.62) + 12;
+  return { lines, width, height: lines.length * fontSize + 4 };
+}
+
+function boxHitsCircle(
+  box: Pick<ScatterLabelPlacement, "x" | "y" | "width" | "height">,
+  circle: ScatterCircle,
+) {
+  const closestX = Math.max(box.x, Math.min(circle.x, box.x + box.width));
+  const closestY = Math.max(box.y, Math.min(circle.y, box.y + box.height));
+  return Math.hypot(circle.x - closestX, circle.y - closestY) < circle.radius;
+}
+
+function boxesOverlap(
+  a: Pick<ScatterLabelPlacement, "x" | "y" | "width" | "height">,
+  b: Pick<ScatterLabelPlacement, "x" | "y" | "width" | "height">,
+) {
+  return a.x + a.width > b.x && b.x + b.width > a.x && a.y + a.height > b.y && b.y + b.height > a.y;
+}
+
+export function placeScatterLabels(
+  circles: ScatterCircle[],
+  labels: { id: string; text: string; fontSize: number }[],
+  {
+    width,
+    height,
+    gap = 4,
+    overflow = {},
+  }: {
+    width: number;
+    height: number;
+    gap?: number;
+    overflow?: Partial<Record<"top" | "right" | "bottom" | "left", number>>;
+  },
+) {
+  const circleById = new Map(circles.map((circle) => [circle.id, circle]));
+  const placed: ScatterLabelPlacement[] = [];
+  const ordered = labels
+    .map((label, order) => ({ ...label, order, circle: circleById.get(label.id) }))
+    .filter((label): label is typeof label & { circle: ScatterCircle } => Boolean(label.circle))
+    .sort((a, b) => a.circle.x - b.circle.x || a.circle.y - b.circle.y || a.order - b.order);
+  const sides: ScatterLabelSide[] = ["right", "left", "above", "below"];
+  const bounds = {
+    top: -(overflow.top ?? 0),
+    right: width + (overflow.right ?? 0),
+    bottom: height + (overflow.bottom ?? 0),
+    left: -(overflow.left ?? 0),
+  };
+
+  for (const label of ordered) {
+    const { lines, width: labelWidth, height: labelHeight } = labelSize(label.text, label.fontSize);
+    let choice: ScatterLabelPlacement | null = null;
+
+    // The first pass is the four close candidates. If a dense row blocks all
+    // four, walk the same directions outward in 2px steps and retain a leader.
+    for (let extra = 0; extra <= width + height && !choice; extra += 2) {
+      for (const side of sides) {
+        const distance = label.circle.radius + gap + extra;
+        let x = label.circle.x - labelWidth / 2;
+        let y = label.circle.y - labelHeight / 2;
+        if (side === "right") x = label.circle.x + distance;
+        if (side === "left") x = label.circle.x - distance - labelWidth;
+        if (side === "above") y = label.circle.y - distance - labelHeight;
+        if (side === "below") y = label.circle.y + distance;
+
+        const leader =
+          side === "right"
+            ? { x1: label.circle.x + label.circle.radius, y1: label.circle.y, x2: x, y2: y + labelHeight / 2 }
+            : side === "left"
+              ? { x1: label.circle.x - label.circle.radius, y1: label.circle.y, x2: x + labelWidth, y2: y + labelHeight / 2 }
+              : side === "above"
+                ? { x1: label.circle.x, y1: label.circle.y - label.circle.radius, x2: x + labelWidth / 2, y2: y + labelHeight }
+                : { x1: label.circle.x, y1: label.circle.y + label.circle.radius, x2: x + labelWidth / 2, y2: y };
+        const candidate: ScatterLabelPlacement = {
+          id: label.id,
+          lines,
+          x,
+          y,
+          width: labelWidth,
+          height: labelHeight,
+          fontSize: label.fontSize,
+          side,
+          leader,
+        };
+        if (
+          x < bounds.left ||
+          x + labelWidth > bounds.right ||
+          y < bounds.top ||
+          y + labelHeight > bounds.bottom ||
+          circles.some((circle) => boxHitsCircle(candidate, circle)) ||
+          placed.some((other) => boxesOverlap(candidate, other))
+        ) {
+          continue;
+        }
+        choice = candidate;
+        break;
+      }
+    }
+    if (choice) placed.push(choice);
+  }
+
+  const byId = new Map(placed.map((label) => [label.id, label]));
+  return labels.flatMap((label) => {
+    const placement = byId.get(label.id);
+    return placement ? [placement] : [];
+  });
 }

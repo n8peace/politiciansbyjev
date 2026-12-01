@@ -21,7 +21,7 @@ async function dataImage(directory, id) {
 
 async function renderMobile() {
   const roster = JSON.parse(await readFile(path.join(ROOT, "data/politicians.json"), "utf8"));
-  const { scatter } = await import(pathToFileURL(path.join(ROOT, "lib/scatter.ts")));
+  const { placeScatterLabels, scatter } = await import(pathToFileURL(path.join(ROOT, "lib/scatter.ts")));
   const { scatterFixture } = await import(pathToFileURL(path.join(ROOT, "lib/scatter-fixture.ts")));
   const { verdictFor } = await import(pathToFileURL(path.join(ROOT, "lib/verdict.ts")));
   const fixture = scatterFixture(roster);
@@ -39,40 +39,75 @@ async function renderMobile() {
   const sources = await Promise.all(order.map((dot) => dataImage(picks.has(dot.id) ? "sm" : "gray", dot.id)));
   const top = byId.get(verdict.ids[0]);
   const topImage = await dataImage("", top.id);
+  const featuredIds = verdict.ids.slice(0, 3);
+  const featured = new Set(featuredIds);
+  const circles = dots.map((dot) => ({
+    ...dot,
+    radius: featured.has(dot.id) ? 18 : picks.has(dot.id) ? 8.5 : 6.5,
+  }));
+  const labels = placeScatterLabels(
+    circles,
+    featuredIds.map((id) => ({ id, text: byId.get(id).name, fontSize: 9 })),
+    { width: 309, height: 400, overflow: { top: 16, right: 20, bottom: 16, left: 46 } },
+  );
 
   const chartFaces = order.map((dot, index) => {
     const picked = picks.has(dot.id);
     const rank = verdict.ids.indexOf(dot.id);
     const featured = rank >= 0 && rank < 3;
     const faceSize = featured ? 30 : 13;
-    return h(
-      "div",
-      {
-        key: dot.id,
-        style: {
-          display: "flex",
-          position: "absolute",
-          left: dot.x - faceSize / 2,
-          top: dot.y - faceSize / 2,
-          width: faceSize,
-          height: faceSize,
-          border: picked ? `${featured ? 3 : 2}px solid ${RED}` : "none",
-          borderRadius: faceSize,
-          boxShadow: picked ? "0 1px 3px rgba(0,0,0,.28)" : "none",
-          opacity: picked ? 1 : 0.8,
-        },
-      },
-      h("img", {
-        src: sources[index],
+    return h("div", {
+      key: dot.id,
+      style: {
+        display: "flex",
+        position: "absolute",
+        left: dot.x - faceSize / 2,
+        top: dot.y - faceSize / 2,
         width: faceSize,
         height: faceSize,
-        style: { width: "100%", height: "100%", borderRadius: faceSize, objectFit: "cover", objectPosition: "50% 22%" },
-      }),
-      featured
-        ? h("span", { style: { display: "flex", position: "absolute", left: "50%", top: faceSize + 3, transform: "translateX(-50%)", padding: "2px 4px", borderRadius: 4, background: PAPER, color: INK, fontSize: 9, lineHeight: 1, fontWeight: 600, whiteSpace: "nowrap", boxShadow: "0 1px 2px rgba(0,0,0,.14)" } }, byId.get(dot.id).name)
-        : null,
-    );
+        border: picked ? `${featured ? 3 : 2}px solid ${RED}` : "none",
+        borderRadius: faceSize,
+        boxShadow: picked ? "0 1px 3px rgba(0,0,0,.28)" : "none",
+        opacity: picked ? 1 : 0.8,
+      },
+    }, h("img", {
+      src: sources[index],
+      width: faceSize,
+      height: faceSize,
+      style: { width: "100%", height: "100%", borderRadius: faceSize, objectFit: "cover", objectPosition: "50% 22%" },
+    }));
   });
+
+  const chartLeaders = h(
+    "svg",
+    { width: 309, height: 400, viewBox: "0 0 309 400", style: { position: "absolute", inset: 0, overflow: "visible" } },
+    labels.map((label) => h("line", { key: label.id, ...label.leader, stroke: "#8b8b86", strokeWidth: 1 })),
+  );
+  const chartLabels = labels.map((label) => h(
+    "span",
+    {
+      key: label.id,
+      style: {
+        display: "flex",
+        position: "absolute",
+        left: label.x,
+        top: label.y,
+        width: label.width,
+        height: label.height,
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 4,
+        background: PAPER,
+        color: INK,
+        fontSize: label.fontSize,
+        lineHeight: `${label.fontSize}px`,
+        fontWeight: 600,
+        boxShadow: "0 1px 2px rgba(0,0,0,.14)",
+      },
+    },
+    ...label.lines.map((line) => h("span", { key: line, style: { display: "flex" } }, line)),
+  ));
 
   const chart = h(
     "div",
@@ -83,7 +118,9 @@ async function renderMobile() {
     h("div", { style: { display: "flex", position: "absolute", left: 0, right: 0, top: 199, borderTop: "1px solid #d9d7d1" } }),
     h("div", { style: { display: "flex", position: "absolute", left: "38%", top: 0, bottom: 0, borderLeft: "1px solid #dedcd6" } }),
     h("div", { style: { display: "flex", position: "absolute", left: "62%", top: 0, bottom: 0, borderLeft: "1px solid #dedcd6" } }),
+    chartLeaders,
     ...chartFaces,
+    ...chartLabels,
   );
 
   const root = h(

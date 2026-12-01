@@ -6,7 +6,7 @@ import { getAnswer, MAX_LEN } from "@/lib/answer";
 import { limited } from "@/lib/limit";
 import { politicians } from "@/lib/politicians";
 import { pct, verdictFor, type Verdict } from "@/lib/verdict";
-import { canScatter, scatter, type Party } from "@/lib/scatter";
+import { canScatter, placeScatterLabels, scatter, type Party } from "@/lib/scatter";
 import { isScatterFixture, scatterFixture } from "@/lib/scatter-fixture";
 import { DISPLAY_URL } from "@/lib/site";
 
@@ -130,6 +130,17 @@ async function scatterPanel(scores: Record<string, number>, picks: string[]) {
   };
   const order = [...dots].sort((a, b) => layer(a.id) - layer(b.id));
   const srcs = await Promise.all(order.map((dot) => img(picked.has(dot.id) ? "sm" : "gray", dot.id)));
+  const featuredIds = picks.slice(0, 3);
+  const featured = new Set(featuredIds);
+  const circles = dots.map((dot) => ({
+    ...dot,
+    radius: featured.has(dot.id) ? 23 : picked.has(dot.id) ? 12 : 10,
+  }));
+  const labels = placeScatterLabels(
+    circles,
+    featuredIds.map((id) => ({ id, text: byId.get(id)!.name, fontSize: 14 })),
+    { width, height, overflow: { top: 40, right: 52, bottom: 60, left: 60 } },
+  );
   return (
     <div style={{ display: "flex", position: "absolute", left: 548, top: 66, width, height }}>
       {[0, 0.5, 1].map((value) => (
@@ -139,6 +150,9 @@ async function scatterPanel(scores: Record<string, number>, picks: string[]) {
       <div style={{ display: "flex", position: "absolute", left: -53, top: -10, fontSize: 18, color: SOFT }}>100%</div>
       <div style={{ display: "flex", position: "absolute", left: -43, top: height / 2 - 10, fontSize: 18, color: SOFT }}>50%</div>
       <div style={{ display: "flex", position: "absolute", left: -33, top: height - 10, fontSize: 18, color: SOFT }}>0%</div>
+      <svg aria-hidden width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+        {labels.map((label) => <line key={label.id} {...label.leader} stroke="#8b8b86" strokeWidth="1" />)}
+      </svg>
       {order.map((dot, i) => {
         const pick = picked.has(dot.id);
         const rank = picks.indexOf(dot.id);
@@ -162,14 +176,34 @@ async function scatterPanel(scores: Record<string, number>, picks: string[]) {
           >
             {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
             <img src={srcs[i]} width={faceSize} height={faceSize} style={{ width: "100%", height: "100%", borderRadius: faceSize, objectFit: "cover", objectPosition: "50% 22%" }} />
-            {featured && (
-              <span style={{ display: "flex", position: "absolute", left: "50%", top: faceSize + 3, transform: "translateX(-50%)", padding: "2px 5px", borderRadius: 5, background: PAPER, color: INK, fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", boxShadow: "0 1px 3px rgba(0,0,0,.12)" }}>
-                {byId.get(dot.id)!.name}
-              </span>
-            )}
           </div>
         );
       })}
+      {labels.map((label) => (
+        <span
+          key={label.id}
+          style={{
+            display: "flex",
+            position: "absolute",
+            left: label.x,
+            top: label.y,
+            width: label.width,
+            height: label.height,
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 5,
+            background: PAPER,
+            color: INK,
+            fontSize: label.fontSize,
+            lineHeight: `${label.fontSize}px`,
+            fontWeight: 600,
+            boxShadow: "0 1px 3px rgba(0,0,0,.12)",
+          }}
+        >
+          {label.lines.map((line) => <span key={line}>{line}</span>)}
+        </span>
+      ))}
       <div style={{ display: "flex", position: "absolute", left: 0, right: 0, top: height + 15, justifyContent: "space-between", fontSize: 18, color: SOFT }}>
         <span>Democrats</span><span>Other / none</span><span>Republicans</span>
       </div>
