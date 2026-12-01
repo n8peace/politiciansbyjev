@@ -8,6 +8,7 @@ import { politicians } from "@/lib/politicians";
 import { pct, verdictFor, type Verdict } from "@/lib/verdict";
 import { canScatter, scatter, type Party } from "@/lib/scatter";
 import { isScatterFixture, scatterFixture } from "@/lib/scatter-fixture";
+import { DISPLAY_URL } from "@/lib/site";
 
 // The share card: 1200x630, one per question. It reads the same cached answer
 // the page shows, so it never disagrees with the site and costs no extra Jev
@@ -69,7 +70,7 @@ const Wordmark = ({ size }: { size: number }) => (
 );
 
 const Site = ({ note }: { note?: string }) => (
-  <div style={{ display: "flex", fontSize: 22, color: SOFT }}>{`politiciansbyjev.vercel.app${note ? ` · ${note}` : ""}`}</div>
+  <div style={{ display: "flex", fontSize: 22, color: SOFT }}>{`${DISPLAY_URL}${note ? ` · ${note}` : ""}`}</div>
 );
 
 // A strip of the pile along the bottom edge. Faces are placed on a loose
@@ -123,7 +124,11 @@ async function scatterPanel(scores: Record<string, number>, picks: string[]) {
   const parties = Object.fromEntries(politicians.map((p) => [p.id, p.party])) as Record<string, Party>;
   const dots = scatter(scores, parties, { width, height, size });
   const picked = new Set(picks);
-  const order = [...dots].sort((a, b) => Number(picked.has(a.id)) - Number(picked.has(b.id)));
+  const layer = (id: string) => {
+    const rank = picks.indexOf(id);
+    return rank >= 0 && rank < 3 ? 2 : picked.has(id) ? 1 : 0;
+  };
+  const order = [...dots].sort((a, b) => layer(a.id) - layer(b.id));
   const srcs = await Promise.all(order.map((dot) => img(picked.has(dot.id) ? "sm" : "gray", dot.id)));
   return (
     <div style={{ display: "flex", position: "absolute", left: 548, top: 66, width, height }}>
@@ -136,22 +141,32 @@ async function scatterPanel(scores: Record<string, number>, picks: string[]) {
       <div style={{ display: "flex", position: "absolute", left: -33, top: height - 10, fontSize: 18, color: SOFT }}>0%</div>
       {order.map((dot, i) => {
         const pick = picked.has(dot.id);
+        const rank = picks.indexOf(dot.id);
+        const featured = rank >= 0 && rank < 3;
+        const faceSize = featured ? 40 : size;
         return (
           <div
             key={dot.id}
             style={{
               display: "flex",
               position: "absolute",
-              left: dot.x - size / 2,
-              top: dot.y - size / 2,
-              border: pick ? `2px solid ${RED}` : "none",
-              borderRadius: size,
+              left: dot.x - faceSize / 2,
+              top: dot.y - faceSize / 2,
+              width: faceSize,
+              height: faceSize,
+              border: pick ? `${featured ? 3 : 2}px solid ${RED}` : "none",
+              borderRadius: faceSize,
               opacity: pick ? 1 : 0.78,
               boxShadow: pick ? "0 1px 5px rgba(0,0,0,0.22)" : "none",
             }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
-            <img src={srcs[i]} width={size - (pick ? 4 : 0)} height={size - (pick ? 4 : 0)} style={{ borderRadius: size, objectFit: "cover", objectPosition: "50% 22%" }} />
+            <img src={srcs[i]} width={faceSize} height={faceSize} style={{ width: "100%", height: "100%", borderRadius: faceSize, objectFit: "cover", objectPosition: "50% 22%" }} />
+            {featured && (
+              <span style={{ display: "flex", position: "absolute", left: "50%", top: faceSize + 3, transform: "translateX(-50%)", padding: "2px 5px", borderRadius: 5, background: PAPER, color: INK, fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", boxShadow: "0 1px 3px rgba(0,0,0,.12)" }}>
+                {byId.get(dot.id)!.name}
+              </span>
+            )}
           </div>
         );
       })}
@@ -234,7 +249,7 @@ async function verdictCard(question: string, scores: Record<string, number>, v: 
           </div>
         </div>
         {await scatterPanel(scores, v.ids)}
-        <div style={{ display: "flex", position: "absolute", left: 64, bottom: 30, fontSize: 20, color: SOFT }}>politiciansbyjev.vercel.app</div>
+        <div style={{ display: "flex", position: "absolute", left: 64, bottom: 30, fontSize: 20, color: SOFT }}>{DISPLAY_URL}</div>
       </div>
     );
   }
@@ -283,7 +298,7 @@ async function nobodyCard(scores: Record<string, number>) {
         <div style={{ display: "flex", marginTop: 24, fontSize: 26, lineHeight: 1.2, color: SOFT }}>No one scored high enough to name.</div>
       </div>
       {await scatterPanel(scores, [])}
-      <div style={{ display: "flex", position: "absolute", left: 64, bottom: 30, fontSize: 20, color: SOFT }}>politiciansbyjev.vercel.app</div>
+      <div style={{ display: "flex", position: "absolute", left: 64, bottom: 30, fontSize: 20, color: SOFT }}>{DISPLAY_URL}</div>
     </div>
   );
 }

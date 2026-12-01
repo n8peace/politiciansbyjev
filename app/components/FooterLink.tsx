@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL } from "@/lib/site";
+import { CONTACT_EMAIL, DISPLAY_URL, HOME_URL } from "@/lib/site";
 
 export default function FooterLink() {
   return (
@@ -9,6 +9,11 @@ export default function FooterLink() {
       >
         A Banana Intelligence app. See the others.
       </a>
+      <span className="block text-sm text-ink-soft">
+        <a href={HOME_URL} className="inline-flex min-h-11 items-center hover:text-ink">
+          {DISPLAY_URL}
+        </a>
+      </span>
       <span className="block text-sm text-ink-soft">
         Contact:{" "}
         <a

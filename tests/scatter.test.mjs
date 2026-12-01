@@ -56,3 +56,18 @@ test("the development fixture covers the real roster without an AI answer", () =
   assert.ok(Object.values(fixture.scores).every((score) => score >= 0 && score <= 1));
   assert.equal(Math.max(...Object.values(fixture.scores)), fixture.scores["abraham-lincoln"]);
 });
+
+test("mobile and share cards scale the same fixture positions", () => {
+  const roster = JSON.parse(readFileSync(new URL("../data/politicians.json", import.meta.url), "utf8"));
+  const parties = Object.fromEntries(roster.map((p) => [p.id, p.party]));
+  const { scores } = scatterFixture(roster);
+  const mobile = scatter(scores, parties, { width: 309, height: 400, size: 13 });
+  const share = new Map(scatter(scores, parties, { width: 600, height: 450, size: 20 }).map((dot) => [dot.id, dot]));
+
+  for (const dot of mobile) {
+    const other = share.get(dot.id);
+    assert.ok(other);
+    assert.ok(Math.abs((dot.x - 6.5) / 296 - (other.x - 10) / 580) < 1e-12, dot.id);
+    assert.ok(Math.abs((dot.y - 6.5) / 387 - (other.y - 10) / 430) < 1e-12, dot.id);
+  }
+});

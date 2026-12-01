@@ -12,6 +12,7 @@ const PAPER = "#fcfbf8";
 const INK = "#151515";
 const SOFT = "#5b5b5b";
 const RED = "#e1261c";
+const DISPLAY_URL = "natepeace.com/games/politicians-by-jev";
 
 async function dataImage(directory, id) {
   const buffer = await readFile(path.join(ROOT, "public/faces", directory, `${id}.jpg`));
@@ -30,13 +31,20 @@ async function renderMobile() {
   const parties = Object.fromEntries(roster.map((person) => [person.id, person.party]));
   const dots = scatter(fixture.scores, parties, { width: 309, height: 400, size: 13 });
   const picks = new Set(verdict.ids);
-  const order = [...dots].sort((a, b) => Number(picks.has(a.id)) - Number(picks.has(b.id)));
+  const layer = (id) => {
+    const rank = verdict.ids.indexOf(id);
+    return rank >= 0 && rank < 3 ? 2 : picks.has(id) ? 1 : 0;
+  };
+  const order = [...dots].sort((a, b) => layer(a.id) - layer(b.id));
   const sources = await Promise.all(order.map((dot) => dataImage(picks.has(dot.id) ? "sm" : "gray", dot.id)));
   const top = byId.get(verdict.ids[0]);
   const topImage = await dataImage("", top.id);
 
   const chartFaces = order.map((dot, index) => {
     const picked = picks.has(dot.id);
+    const rank = verdict.ids.indexOf(dot.id);
+    const featured = rank >= 0 && rank < 3;
+    const faceSize = featured ? 30 : 13;
     return h(
       "div",
       {
@@ -44,23 +52,25 @@ async function renderMobile() {
         style: {
           display: "flex",
           position: "absolute",
-          left: dot.x - 6.5,
-          top: dot.y - 6.5,
-          width: 13,
-          height: 13,
-          border: picked ? `2px solid ${RED}` : "none",
-          borderRadius: 13,
-          overflow: "hidden",
+          left: dot.x - faceSize / 2,
+          top: dot.y - faceSize / 2,
+          width: faceSize,
+          height: faceSize,
+          border: picked ? `${featured ? 3 : 2}px solid ${RED}` : "none",
+          borderRadius: faceSize,
           boxShadow: picked ? "0 1px 3px rgba(0,0,0,.28)" : "none",
           opacity: picked ? 1 : 0.8,
         },
       },
       h("img", {
         src: sources[index],
-        width: picked ? 9 : 13,
-        height: picked ? 9 : 13,
-        style: { objectFit: "cover", objectPosition: "50% 22%" },
+        width: faceSize,
+        height: faceSize,
+        style: { width: "100%", height: "100%", borderRadius: faceSize, objectFit: "cover", objectPosition: "50% 22%" },
       }),
+      featured
+        ? h("span", { style: { display: "flex", position: "absolute", left: "50%", top: faceSize + 3, transform: "translateX(-50%)", padding: "2px 4px", borderRadius: 4, background: PAPER, color: INK, fontSize: 9, lineHeight: 1, fontWeight: 600, whiteSpace: "nowrap", boxShadow: "0 1px 2px rgba(0,0,0,.14)" } }, byId.get(dot.id).name)
+        : null,
     );
   });
 
@@ -88,8 +98,8 @@ async function renderMobile() {
       h("div", { style: { display: "flex", width: 78, height: 78, borderRadius: 78, overflow: "hidden", border: `3px solid ${PAPER}`, boxShadow: "0 5px 18px rgba(0,0,0,.18)" } }, h("img", { src: topImage, width: 78, height: 78, style: { objectFit: "cover", objectPosition: "50% 22%" } })),
       h(
         "div",
-        { style: { display: "flex", marginLeft: 16, flexDirection: "column" } },
-        h("div", { style: { display: "flex", fontFamily: "Archivo Black", fontSize: 28, lineHeight: 1 } }, top.name),
+        { style: { display: "flex", width: 220, marginLeft: 16, flexDirection: "column" } },
+        h("div", { style: { display: "flex", width: 220, fontFamily: "Archivo Black", fontSize: 25, lineHeight: 0.98 } }, top.name),
         h("div", { style: { display: "flex", marginTop: 10, alignItems: "baseline", color: RED } }, h("span", { style: { fontSize: 25, fontWeight: 600 } }, "96%"), h("span", { style: { marginLeft: 8, fontSize: 14 } }, "Jev is sure")),
       ),
     ),
@@ -102,7 +112,7 @@ async function renderMobile() {
     chart,
     h("div", { style: { display: "flex", position: "absolute", left: 46, top: 706, width: 309, justifyContent: "space-between", color: SOFT, fontSize: 11 } }, h("span", null, "Democrats"), h("span", null, "Other / none"), h("span", null, "Republicans")),
     h("div", { style: { display: "flex", position: "absolute", left: 46, top: 735, width: 309, justifyContent: "center", color: SOFT, fontSize: 13, fontWeight: 600 } }, "PARTY, LEFT TO RIGHT →"),
-    h("div", { style: { display: "flex", position: "absolute", left: 20, right: 20, bottom: 16, paddingTop: 10, justifyContent: "space-between", borderTop: "1px solid #e6e4df", color: SOFT, fontSize: 11 } }, h("span", null, "Jev’s opinion, not fact"), h("span", null, "politiciansbyjev.vercel.app")),
+    h("div", { style: { display: "flex", position: "absolute", left: 20, right: 20, bottom: 16, paddingTop: 10, justifyContent: "space-between", borderTop: "1px solid #e6e4df", color: SOFT, fontSize: 10 } }, h("span", null, "Jev’s opinion, not fact"), h("span", null, DISPLAY_URL)),
   );
 
   const [archivo, geist400, geist500, geist600] = await Promise.all([

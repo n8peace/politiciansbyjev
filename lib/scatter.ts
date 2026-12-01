@@ -1,15 +1,19 @@
-// A face occupies one cell so all 100 remain visible, even when many scores
-// are identical. The horizontal groups are recorded party affiliations, not
-// an invented measure of each person's ideology.
+// All charts start from one normalized beeswarm. A renderer only scales these
+// coordinates to its canvas, so the same person stays in the same relative
+// place on the page and on the share card.
 
 export type Party = "D" | "R" | "I" | "Other" | "None";
 export type Dot = { id: string; x: number; y: number };
+export type UnitDot = Dot;
 
 export const canScatter = (scores: Record<string, number>, mode: string) =>
   mode === "normal" && Object.keys(scores).length >= 90;
 
-const band = (party: Party): [number, number] =>
-  party === "D" ? [0, 0.38] : party === "R" ? [0.62, 1] : [0.4, 0.6];
+type Group = "D" | "R" | "Other";
+
+const group = (party: Party): Group => (party === "D" || party === "R" ? party : "Other");
+const band = (party: Group): [number, number] =>
+  party === "D" ? [0, 0.352] : party === "R" ? [0.648, 1] : [0.414, 0.586];
 
 function hash(id: string) {
   let h = 2166136261;
@@ -17,42 +21,151 @@ function hash(id: string) {
   return h >>> 0;
 }
 
+// These normalized steps make a hexagonal lattice with enough clearance on
+// the narrowest supported chart. Rows stay close to the real score while the
+// staggered columns read as a beeswarm instead of a stack along the floor.
+const X_STEP = 0.0585;
+const Y_STEP = 0.036;
+
+type Scored = { id: string; target: number };
+type RowSlot = { row: number; y: number };
+type Placed = UnitDot & { target: number; baseX: number; baseY: number; left: number; right: number };
+
+const referenceCharts = [
+  { width: 250, height: 330, size: 13 },
+  { width: 309, height: 400, size: 13 },
+  { width: 600, height: 450, size: 20 },
+  { width: 684, height: 360, size: 18 },
+];
+
+function rowXs(row: number, left: number, right: number) {
+  const xs: number[] = [];
+  for (let x = left + (row % 2) * X_STEP / 2; x <= right + 1e-9; x += X_STEP) xs.push(x);
+  return xs;
+}
+
+// Match sorted scores to a subset of sorted lattice rows. This small dynamic
+// program minimizes vertical displacement globally, rather than letting a
+// greedy collision resolver push the last low scorers far up the chart.
+function assignRows(points: Scored[], left: number, right: number) {
+  const slots: RowSlot[] = [];
+  for (let row = 0; row <= Math.floor(1 / Y_STEP); row++) {
+    const y = row * Y_STEP;
+    for (let i = 0; i < rowXs(row, left, right).length; i++) slots.push({ row, y });
+  }
+
+  const n = points.length;
+  const m = slots.length;
+  const costs = Array.from({ length: n + 1 }, () => new Float64Array(m + 1).fill(Number.POSITIVE_INFINITY));
+  const take = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1));
+  for (let j = 0; j <= m; j++) costs[0][j] = 0;
+
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      const skip = costs[i][j - 1];
+      const offset = points[i - 1].target - slots[j - 1].y;
+      const use = costs[i - 1][j - 1] + offset * offset;
+      if (use <= skip) {
+        costs[i][j] = use;
+        take[i][j] = 1;
+      } else {
+        costs[i][j] = skip;
+      }
+    }
+  }
+
+  if (!Number.isFinite(costs[n][m])) throw new Error("Scatter chart has too many faces");
+  const assigned: { point: Scored; slot: RowSlot }[] = [];
+  for (let i = n, j = m; i > 0;) {
+    if (take[i][j]) {
+      assigned.push({ point: points[i - 1], slot: slots[j - 1] });
+      i--;
+      j--;
+    } else {
+      j--;
+    }
+  }
+  return assigned.reverse();
+}
+
+export function scatterLayout(scores: Record<string, number>, parties: Record<string, Party>): UnitDot[] {
+  const dots: Placed[] = [];
+  for (const party of ["D", "Other", "R"] as const) {
+    const [left, right] = band(party);
+    const points = Object.entries(scores)
+      .filter(([id]) => group(parties[id] ?? "None") === party)
+      .map(([id, score]) => ({ id, target: 1 - Math.max(0, Math.min(1, score)) }))
+      .sort((a, b) => a.target - b.target || a.id.localeCompare(b.id));
+    const byRow = new Map<number, Scored[]>();
+    for (const { point, slot } of assignRows(points, left, right)) {
+      const row = byRow.get(slot.row) ?? [];
+      row.push(point);
+      byRow.set(slot.row, row);
+    }
+
+    for (const [row, rowPoints] of byRow) {
+      const available = rowXs(row, left, right);
+      rowPoints.sort((a, b) => hash(a.id) - hash(b.id) || a.id.localeCompare(b.id));
+      for (const point of rowPoints) {
+        const preferred = left + (hash(point.id) / 0xffffffff) * (right - left);
+        let best = 0;
+        for (let i = 1; i < available.length; i++) {
+          if (Math.abs(available[i] - preferred) < Math.abs(available[best] - preferred)) best = i;
+        }
+        const [x] = available.splice(best, 1);
+        const y = row * Y_STEP;
+        dots.push({ id: point.id, x, y, target: point.target, baseX: x, baseY: y, left, right });
+      }
+    }
+  }
+
+  // Loosen the visible lattice without giving up its guarantees. Each move is
+  // deterministic, stays close to the assigned score, and is accepted only if
+  // faces remain separate in every chart shape used by the app and fixtures.
+  const valid = (dot: Placed, x: number, y: number) => {
+    if (x < dot.left || x > dot.right || y < 0 || y > 1 || Math.abs(y - dot.target) > 0.05) return false;
+    for (const other of dots) {
+      if (other === dot) continue;
+      for (const chart of referenceCharts) {
+        const dx = (x - other.x) * (chart.width - chart.size);
+        const dy = (y - other.y) * (chart.height - chart.size);
+        if (Math.hypot(dx, dy) < chart.size + 0.02) return false;
+      }
+    }
+    return true;
+  };
+
+  for (let pass = 0; pass < 2; pass++) {
+    const ordered = [...dots].sort((a, b) => hash(`${a.id}:${pass}`) - hash(`${b.id}:${pass}`) || a.id.localeCompare(b.id));
+    for (const dot of ordered) {
+      let state = hash(`${dot.id}:jitter:${pass}`);
+      const random = () => ((state = Math.imul(state ^ (state >>> 15), 2246822507) >>> 0) / 0xffffffff);
+      let best: { x: number; y: number; distance: number } | null = null;
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const x = dot.baseX + (random() * 2 - 1) * 0.014;
+        const y = dot.baseY + (random() * 2 - 1) * 0.014;
+        if (!valid(dot, x, y)) continue;
+        const distance = Math.hypot(x - dot.x, y - dot.y);
+        if (!best || distance > best.distance) best = { x, y, distance };
+      }
+      if (best) {
+        dot.x = best.x;
+        dot.y = best.y;
+      }
+    }
+  }
+
+  return dots.map(({ id, x, y }) => ({ id, x, y }));
+}
+
 export function scatter(
   scores: Record<string, number>,
   parties: Record<string, Party>,
   { width, height, size }: { width: number; height: number; size: number },
 ): Dot[] {
-  const step = size + 2;
-  const rows = Math.max(1, Math.floor(height / step));
-  const occupied = new Set<string>();
-  const dots: Dot[] = [];
-  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-
-  for (const [id, score] of ranked) {
-    const [start, end] = band(parties[id] ?? "None");
-    const left = start * width + size / 2;
-    const right = end * width - size / 2;
-    const cols = Math.max(1, Math.floor((right - left) / step) + 1);
-    const first = left + (right - left - (cols - 1) * step) / 2;
-    const preferredRow = Math.round((1 - Math.max(0, Math.min(1, score))) * (rows - 1));
-    const preferredCol = hash(id) % cols;
-    let placed = false;
-    for (let distance = 0; distance < rows && !placed; distance++) {
-      for (const row of [preferredRow - distance, preferredRow + distance]) {
-        if (row < 0 || row >= rows || (distance === 0 && row !== preferredRow)) continue;
-        for (let offset = 0; offset < cols; offset++) {
-          const col = (preferredCol + offset) % cols;
-          const key = `${row}:${Math.round(start * 100)}:${col}`;
-          if (occupied.has(key)) continue;
-          occupied.add(key);
-          dots.push({ id, x: first + col * step, y: size / 2 + row * step });
-          placed = true;
-          break;
-        }
-        if (placed) break;
-      }
-    }
-    if (!placed) throw new Error("Scatter chart is too small for all faces");
-  }
-  return dots;
+  return scatterLayout(scores, parties).map(({ id, x, y }) => ({
+    id,
+    x: size / 2 + x * (width - size),
+    y: size / 2 + y * (height - size),
+  }));
 }

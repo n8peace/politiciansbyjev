@@ -14,6 +14,7 @@ export const BASE = "/games/politicians-by-jev";
 // engines only ever see one copy of each page.
 const HOME_ORIGIN = "https://www.natepeace.com";
 export const HOME_URL = `${HOME_ORIGIN}${BASE}`;
+export const DISPLAY_URL = "natepeace.com/games/politicians-by-jev";
 // A page path on whichever host is serving it: at("/play") -> "/games/politicians-by-jev/play".
 export const at = (path: string) => (path === "/" ? BASE : `${BASE}${path}`);
 export const SITE_NAME = "Jev!";

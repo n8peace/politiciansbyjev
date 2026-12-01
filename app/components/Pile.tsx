@@ -974,16 +974,23 @@ export default function Pile({
                   <div ref={chartEl} className="relative w-full border-y border-line" style={{ height: chart?.height ?? (narrow ? 330 : 360) }}>
                     <span aria-hidden className="absolute inset-x-0 top-1/2 border-t border-line" />
                     {chart?.dots.map((dot) => {
-                      const px = chart.size;
+                      const rank = picks.indexOf(dot.id);
+                      const featured = rank >= 0 && rank < 3;
+                      const px = featured ? (narrow ? 30 : 38) : chart.size;
                       const style = { left: dot.x - px / 2, top: dot.y - px / 2, width: px, height: px };
-                      return floatIds.includes(dot.id) ? (
-                        <span key={dot.id} aria-hidden className="absolute overflow-hidden rounded-full ring-2 ring-jev" style={style}>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={byId.get(dot.id)!.img} alt="" width={px} height={px} className="h-full w-full object-cover object-top" />
-                        </span>
-                      ) : (
-                        <span key={dot.id} className={`absolute rounded-full ${picks.includes(dot.id) ? "ring-2 ring-jev" : ""}`} style={style}>
-                          {slot(dot.id, px, false)}
+                      return (
+                        <span key={dot.id} className={`absolute z-10 rounded-full ${picks.includes(dot.id) ? "ring-2 ring-jev" : ""} ${featured ? "z-30 ring-[3px]" : ""}`} style={style}>
+                          {floatIds.includes(dot.id) ? (
+                            <span aria-hidden className="absolute inset-0 overflow-hidden rounded-full">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={byId.get(dot.id)!.img} alt="" width={px} height={px} className="h-full w-full object-cover object-top" />
+                            </span>
+                          ) : slot(dot.id, px, false)}
+                          {featured && (
+                            <span aria-hidden className="absolute top-[calc(100%+3px)] left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-paper/95 px-1.5 py-0.5 text-[9px] leading-none font-semibold text-ink shadow-sm sm:text-[11px]">
+                              {byId.get(dot.id)!.name}
+                            </span>
+                          )}
                         </span>
                       );
                     })}
