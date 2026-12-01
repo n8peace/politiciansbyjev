@@ -3,17 +3,21 @@ import Pile, { type Example } from "@/app/components/Pile";
 import { getAnswer, MAX_LEN } from "@/lib/answer";
 import { politicians, faceSrc, faceSmallSrc } from "@/lib/politicians";
 import { askUrl, questionBySlug, questionPath, slugFor } from "@/lib/site";
+import { isScatterFixture, scatterFixture } from "@/lib/scatter-fixture";
 import { pct, verdictFor } from "@/lib/verdict";
 
 const EXAMPLE_QUESTION = "Best president ever";
+const SCATTER_FIXTURE = scatterFixture(politicians);
 
-type Props = { searchParams: Promise<{ q?: string | string[] }> };
+type Props = { searchParams: Promise<{ q?: string | string[]; fixture?: string | string[] }> };
 
 // A shared link (?q=...) unfurls with that question's verdict card, a title
 // that names the answer, and a description with the runners-up. The question
 // text only shows when Jev actually answered it.
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  const raw = (await searchParams).q;
+  const params = await searchParams;
+  if (isScatterFixture(params.fixture)) return { robots: { index: false, follow: false } };
+  const raw = params.q;
   const q = (Array.isArray(raw) ? raw[0] : raw)?.trim().slice(0, MAX_LEN);
   if (!q) return {};
 
@@ -61,12 +65,15 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 }
 
 export default async function Home({ searchParams }: Props) {
-  const raw = (await searchParams).q;
+  const params = await searchParams;
+  const fixture = isScatterFixture(params.fixture) ? SCATTER_FIXTURE : null;
+  const raw = params.q;
   const q = (Array.isArray(raw) ? raw[0] : raw)?.trim().slice(0, MAX_LEN) ?? "";
   const faces = politicians.map((p) => ({
     id: p.id,
     name: p.name,
     role: p.role,
+    party: p.party,
     img: faceSmallSrc(p.id),
     big: faceSrc(p.id),
   }));
@@ -79,5 +86,12 @@ export default async function Home({ searchParams }: Props) {
       example = { question: EXAMPLE_QUESTION, scores: a.scores, mode: a.mode };
     }
   }
-  return <Pile faces={faces} initialQuestion={q} example={example} />;
+  return (
+    <Pile
+      faces={faces}
+      initialQuestion={fixture?.question ?? q}
+      initialAnswer={fixture ? { scores: fixture.scores, mode: fixture.mode } : null}
+      example={fixture ? null : example}
+    />
+  );
 }

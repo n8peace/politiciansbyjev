@@ -133,7 +133,7 @@ export default function Scoring() {
       </ul>
       <p className={body}>
         The label always describes the top pick. Everyone who clears the bar floats out of the pile, best
-        first, and the rest pour into the weigh-in chart in gray.
+        first, and the rest pour into the score and party chart in gray.
       </p>
 
       <h2 className={h2}>Two real answers</h2>

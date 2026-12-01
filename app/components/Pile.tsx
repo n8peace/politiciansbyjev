@@ -8,9 +8,9 @@ import FooterLink from "@/app/components/FooterLink";
 import Share from "@/app/components/Share";
 import { EXAMPLES, at } from "@/lib/site";
 import { LIKELY, pct, verdictFor, type Mode, type Verdict } from "@/lib/verdict";
-import { canWeigh, weighIn } from "@/lib/weigh";
+import { canScatter, scatter, type Party } from "@/lib/scatter";
 
-export type Face = { id: string; name: string; role: string; img: string; big: string };
+export type Face = { id: string; name: string; role: string; party: Party; img: string; big: string };
 
 
 type Pos = { x: number; y: number; a: number; s: number };
@@ -62,10 +62,12 @@ export type Example = { question: string; scores: Record<string, number>; mode: 
 export default function Pile({
   faces,
   initialQuestion = "",
+  initialAnswer = null,
   example = null,
 }: {
   faces: Face[];
   initialQuestion?: string;
+  initialAnswer?: { scores: Record<string, number>; mode: Mode } | null;
   example?: Example | null;
 }) {
   const stage = useRef<HTMLDivElement>(null);
@@ -79,7 +81,7 @@ export default function Pile({
   const launched = useRef(new Set<string>());
   // How much each pile face has "sunk" (0 = full color, 1 = gray), by score.
   const sink = useRef(new Map<string, number>());
-  // Faces standing in the weigh-in, the chart under an answer.
+  // Faces standing in the scatter chart under an answer.
   const weigh = useRef(new Set<string>());
   // `scroll` marks a touch on the pile while there's an answer to scroll: it
   // scrolls the answer instead of dragging, and a tap still makes the face hop.
@@ -115,6 +117,7 @@ export default function Pile({
   const [focusIdx, setFocusIdx] = useState(0);
 
   const byId = useMemo(() => new Map(faces.map((f) => [f.id, f])), [faces]);
+  const parties = useMemo(() => Object.fromEntries(faces.map((f) => [f.id, f.party])), [faces]);
   const exampleVerdict = useMemo(() => (example ? verdictFor(example.scores, example.mode) : null), [example]);
   // The example's faces start in its card, not in the pile, so no one shows twice.
   const exampleIds = useMemo(() => (exampleVerdict ? exampleVerdict.ids.slice(0, 1) : []), [exampleVerdict]);
@@ -339,13 +342,13 @@ export default function Pile({
     [showExample, picks, othersOpen, narrow, width],
   );
 
-  // The weigh-in: once Jev answers, everyone left in the pile pours into the
-  // answer card, ten columns by score, so the whole field is weighed at once.
+  // Score runs upward; recorded party affiliation runs left to right.
   const chart = useMemo(() => {
-    if (status !== "done" || !chartW || !canWeigh(scores, mode)) return null;
-    const height = narrow ? 180 : 240;
-    return { height, ...weighIn(scores, { width: chartW, bottom: height, height, max: narrow ? 20 : 28 }) };
-  }, [status, chartW, scores, mode, narrow]);
+    if (status !== "done" || !chartW || !canScatter(scores, mode)) return null;
+    const height = narrow ? 330 : 360;
+    const size = narrow ? 13 : 18;
+    return { height, size, dots: scatter(scores, parties, { width: chartW, height, size }) };
+  }, [status, chartW, scores, mode, narrow, parties]);
   const chartEl = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const el = chartEl.current;
@@ -365,9 +368,9 @@ export default function Pile({
     if (status !== "idle") snap.current.clear();
     const picked = new Set(picks);
     const floating = new Set(next);
-    // Bottom row first, left to right, so the columns fill like a pour.
+    // Low scores first, so the field fills upward.
     const pour = chart
-      ? [...chart.dots].sort((a, b) => a.row - b.row || a.x - b.x).map((dot) => dot.id).filter((id) => !floating.has(id))
+      ? [...chart.dots].sort((a, b) => b.y - a.y || a.x - b.x).map((dot) => dot.id).filter((id) => !floating.has(id))
       : [];
     weigh.current = new Set(pour);
     const keep = new Set([...next, ...pour]);
@@ -519,7 +522,7 @@ export default function Pile({
   // Where an ask came from, for the "Ask" count (Jev's north star). The
   // question text itself is never sent. Asks from a ?ref= link are also
   // counted as "Ref ask", by tag.
-  type Source = "typed" | "example" | "link" | "back" | "retry";
+  type Source = "typed" | "example" | "link" | "back" | "retry" | "fixture";
 
   type Preset = { scores: Record<string, number>; mode: Mode };
 
@@ -574,11 +577,11 @@ export default function Pile({
       const v = verdictFor(data.scores, data.mode as Mode);
       setVerdict(v);
       setStatus("done");
-      counted(source, v ? "answered" : "nobody");
+      if (source !== "fixture") counted(source, v ? "answered" : "nobody");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Jev didn’t answer.");
       setStatus("error");
-      counted(source, "error");
+      if (source !== "fixture") counted(source, "error");
     }
   }, []);
 
@@ -624,9 +627,12 @@ export default function Pile({
   // usually cached, so this is quick.
   useEffect(() => {
     if (!initialQuestion) return;
-    const t = setTimeout(() => ask(initialQuestion, "replace", "link"), prefersReducedMotion() ? 0 : 900);
+    const t = setTimeout(
+      () => ask(initialQuestion, initialAnswer ? "none" : "replace", initialAnswer ? "fixture" : "link", initialAnswer ?? undefined),
+      prefersReducedMotion() ? 0 : 900,
+    );
     return () => clearTimeout(t);
-  }, [ask, initialQuestion]);
+  }, [ask, initialAnswer, initialQuestion]);
 
   // Tooltips from a tap fade on their own; mouse hover clears on leave.
   useEffect(() => {
@@ -900,33 +906,6 @@ export default function Pile({
                   )}
                 </p>
                 <CandidateLink />
-                {canWeigh(scores, mode) && (
-                  <figure className="mt-12 w-full">
-                    <figcaption className="text-center text-sm font-medium text-ink-soft">All 100, weighed</figcaption>
-                    {/* Each face lands on its own spot; a dashed ring marks a pick shown above. */}
-                    <div ref={chartEl} className="relative mt-3 w-full" style={{ height: chart?.height ?? (narrow ? 180 : 240) }}>
-                      {chart?.dots.map((dot) => {
-                        const px = chart.d - 3;
-                        const style = { left: dot.x - px / 2, top: dot.y - px / 2, width: px, height: px };
-                        return floatIds.includes(dot.id) ? (
-                          <span key={dot.id} aria-hidden className="absolute rounded-full border border-dashed border-ink/30" style={style} />
-                        ) : (
-                          <span key={dot.id} className="absolute" style={style}>
-                            {slot(dot.id, px, false)}
-                          </span>
-                        );
-                      })}
-                    </div>
-                    <div aria-hidden className="flex justify-between border-t border-line pt-1.5 text-xs tabular-nums text-ink-faint">
-                      <span>0%</span>
-                      <span>50%</span>
-                      <span>100%</span>
-                    </div>
-                    <p className="sr-only">
-                      {verdict.ids.length} of 100 scored {pct(LIKELY)} or more; the rest are below.
-                    </p>
-                  </figure>
-                )}
                 {others.length > 0 && !othersOpen && (
                   <button
                     type="button"
@@ -980,6 +959,44 @@ export default function Pile({
                 )}
 
               </section>
+            )}
+
+            {status === "done" && canScatter(scores, mode) && (
+              <figure className="mt-12 w-full">
+                <figcaption className="ml-11 flex justify-between text-sm font-medium text-ink-soft">
+                  <span>All 100 faces</span><span>Jev’s score ↑</span>
+                </figcaption>
+                <div className="mt-3 flex gap-2">
+                  <div aria-hidden className="flex w-9 shrink-0 flex-col justify-between py-1 text-right text-xs tabular-nums text-ink-faint">
+                    <span>100%</span><span>50%</span><span>0%</span>
+                  </div>
+                  {/* A still photo fills the chart cell while its face is up in the answer. */}
+                  <div ref={chartEl} className="relative w-full border-y border-line" style={{ height: chart?.height ?? (narrow ? 330 : 360) }}>
+                    <span aria-hidden className="absolute inset-x-0 top-1/2 border-t border-line" />
+                    {chart?.dots.map((dot) => {
+                      const px = chart.size;
+                      const style = { left: dot.x - px / 2, top: dot.y - px / 2, width: px, height: px };
+                      return floatIds.includes(dot.id) ? (
+                        <span key={dot.id} aria-hidden className="absolute overflow-hidden rounded-full ring-2 ring-jev" style={style}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={byId.get(dot.id)!.img} alt="" width={px} height={px} className="h-full w-full object-cover object-top" />
+                        </span>
+                      ) : (
+                        <span key={dot.id} className={`absolute rounded-full ${picks.includes(dot.id) ? "ring-2 ring-jev" : ""}`} style={style}>
+                          {slot(dot.id, px, false)}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div aria-hidden className="ml-11 flex justify-between pt-1.5 text-xs text-ink-faint">
+                  <span>Democrats</span><span>Other / none</span><span>Republicans</span>
+                </div>
+                <p aria-hidden className="ml-11 mt-2 text-center text-xs font-medium text-ink-soft">Party, left to right →</p>
+                <p className="sr-only">
+                  All 100 faces are plotted by score and recorded party affiliation. Spacing within each party group is for visibility, not an ideological score.
+                </p>
+              </figure>
             )}
 
             {(status === "done" || status === "blocked" || status === "error") && (

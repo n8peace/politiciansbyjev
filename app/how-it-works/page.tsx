@@ -150,7 +150,7 @@ export default function HowItWorks() {
         </li>
       </ul>
       <p className={body}>
-        The highest score becomes the top pick. Then all 100 pour into a chart of ten columns by score, the weigh-in, with everyone who missed in gray.
+        The highest score becomes the top pick. Then all 100 pour into a scatter chart: Jev’s score runs up the page, and recorded party affiliation runs left to right. Faces spread within each party group so everyone stays visible; that spread is not an ideological score. Picks stay in color and everyone who missed turns gray.
       </p>
       <p className={body}>
         The full method, with real answers and their numbers:{" "}

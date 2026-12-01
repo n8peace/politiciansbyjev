@@ -6,12 +6,13 @@ import { getAnswer, MAX_LEN } from "@/lib/answer";
 import { limited } from "@/lib/limit";
 import { politicians } from "@/lib/politicians";
 import { pct, verdictFor, type Verdict } from "@/lib/verdict";
-import { canWeigh, weighIn } from "@/lib/weigh";
+import { canScatter, scatter, type Party } from "@/lib/scatter";
+import { isScatterFixture, scatterFixture } from "@/lib/scatter-fixture";
 
 // The share card: 1200x630, one per question. It reads the same cached answer
 // the page shows, so it never disagrees with the site and costs no extra Jev
-// call. Like the site, it ends in the weigh-in: all 100 faces stacked by
-// score, everyone in gray but the picks, in color at the top end. Refusals never print the visitor's question, so a
+// call. Normal answers plot all 100 faces by score and recorded party, with
+// picks in color. Refusals never print the visitor's question, so a
 // crafted "question" can't put a claim on our card.
 
 export const runtime = "nodejs";
@@ -22,6 +23,7 @@ const SOFT = "#5b5b5b";
 const RED = "#e1261c";
 const PAPER = "#fcfbf8";
 const byId = new Map(politicians.map((p) => [p.id, p]));
+const SCATTER_FIXTURE = scatterFixture(politicians);
 
 const font = (pkg: string, file: string) =>
   readFile(path.join(process.cwd(), "node_modules/@fontsource", pkg, "files", file));
@@ -112,45 +114,51 @@ async function pileStrip(seed: string, picks: string[], allColor = false) {
   );
 }
 
-// The weigh-in along the bottom edge, the same chart the answer card shows.
-// Picks are drawn larger and last, so they read as faces at feed size.
-async function weighStrip(scores: Record<string, number>, picks: string[]) {
-  const pad = 72;
-  const h = 160;
-  const { d, dots } = weighIn(scores, { width: 1200 - 2 * pad, bottom: h, height: h, max: 30 });
+// Give the scatter most of the share card. Both axes and party groups remain
+// legible when a 1200px card shrinks in a feed.
+async function scatterPanel(scores: Record<string, number>, picks: string[]) {
+  const width = 600;
+  const height = 450;
+  const size = 20;
+  const parties = Object.fromEntries(politicians.map((p) => [p.id, p.party])) as Record<string, Party>;
+  const dots = scatter(scores, parties, { width, height, size });
   const picked = new Set(picks);
   const order = [...dots].sort((a, b) => Number(picked.has(a.id)) - Number(picked.has(b.id)));
   const srcs = await Promise.all(order.map((dot) => img(picked.has(dot.id) ? "sm" : "gray", dot.id)));
   return (
-    <div style={{ display: "flex", position: "absolute", left: pad, bottom: 26, width: 1200 - 2 * pad, height: h + 2, borderBottom: "2px solid #e6e4df" }}>
+    <div style={{ display: "flex", position: "absolute", left: 548, top: 66, width, height }}>
+      {[0, 0.5, 1].map((value) => (
+        <div key={value} style={{ display: "flex", position: "absolute", left: 0, right: 0, top: value * height, borderTop: "2px solid #e6e4df" }} />
+      ))}
+      <div style={{ display: "flex", position: "absolute", left: 0, top: -38, fontSize: 20, fontWeight: 600, color: INK }}>JEV’S SCORE ↑</div>
+      <div style={{ display: "flex", position: "absolute", left: -53, top: -10, fontSize: 18, color: SOFT }}>100%</div>
+      <div style={{ display: "flex", position: "absolute", left: -43, top: height / 2 - 10, fontSize: 18, color: SOFT }}>50%</div>
+      <div style={{ display: "flex", position: "absolute", left: -33, top: height - 10, fontSize: 18, color: SOFT }}>0%</div>
       {order.map((dot, i) => {
         const pick = picked.has(dot.id);
-        const size = pick ? Math.round(d * 1.7) : d - 2;
-        const ring = pick ? 2 : 0;
         return (
           <div
             key={dot.id}
             style={{
               display: "flex",
               position: "absolute",
-              left: dot.x - size / 2 - ring,
-              top: dot.y - size / 2 - ring - (pick ? (size - d) / 2 : 0),
-              border: `${ring}px solid ${PAPER}`,
-              borderRadius: size + 2 * ring,
-              opacity: pick ? 1 : 0.7,
-              boxShadow: pick ? "0 2px 6px rgba(0,0,0,0.18)" : "none",
+              left: dot.x - size / 2,
+              top: dot.y - size / 2,
+              border: pick ? `2px solid ${RED}` : "none",
+              borderRadius: size,
+              opacity: pick ? 1 : 0.78,
+              boxShadow: pick ? "0 1px 5px rgba(0,0,0,0.22)" : "none",
             }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
-            <img src={srcs[i]} width={size} height={size} style={{ borderRadius: size, objectFit: "cover", objectPosition: "50% 22%" }} />
+            <img src={srcs[i]} width={size - (pick ? 4 : 0)} height={size - (pick ? 4 : 0)} style={{ borderRadius: size, objectFit: "cover", objectPosition: "50% 22%" }} />
           </div>
         );
       })}
-      <div style={{ display: "flex", position: "absolute", left: 0, right: 0, top: h + 6, justifyContent: "space-between", fontSize: 16, color: SOFT }}>
-        <span>0%</span>
-        <span>All 100, by Jev’s score</span>
-        <span>100%</span>
+      <div style={{ display: "flex", position: "absolute", left: 0, right: 0, top: height + 15, justifyContent: "space-between", fontSize: 18, color: SOFT }}>
+        <span>Democrats</span><span>Other / none</span><span>Republicans</span>
       </div>
+      <div style={{ display: "flex", position: "absolute", left: 0, top: height + 57, fontSize: 18, color: SOFT }}>PARTY AFFILIATION →</div>
     </div>
   );
 }
@@ -198,8 +206,40 @@ async function verdictCard(question: string, scores: Record<string, number>, v: 
   const qSize = question.length > 60 ? 30 : question.length > 34 ? 34 : 42;
   const shown = question.length > 84 ? `${question.slice(0, 82).trimEnd()}…` : question;
   const runners = v.ids.slice(1, 3).map((id) => byId.get(id)!.name);
+  if (sure && canScatter(scores, "normal")) {
+    return (
+      <div style={{ display: "flex", position: "relative", width: 1200, height: 630, background: PAPER }}>
+        <div style={{ display: "flex", position: "absolute", left: 64, top: 48, width: 440, flexDirection: "column" }}>
+          <Wordmark size={68} />
+          <div style={{ display: "flex", marginTop: 44, fontSize: qSize, lineHeight: 1.18, color: SOFT, fontWeight: 500 }}>
+            {`“${shown}”`}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 18, marginTop: 34 }}>
+            <Face src={await img("", top.id)} size={108} ring={4} lift />
+            <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+              <div style={{ display: "flex", fontFamily: "Archivo Black", fontSize: Math.min(46, Math.floor(450 / (top.name.length * 0.7))), lineHeight: 1.02, color: INK }}>
+                {top.name}
+              </div>
+              <div style={{ display: "flex", marginTop: 8, gap: 8, alignItems: "baseline", color: RED }}>
+                <span style={{ fontSize: 34, fontWeight: 600 }}>{pct(scores[top.id])}</span>
+                <span style={{ fontSize: 20 }}>{v.label}</span>
+              </div>
+            </div>
+          </div>
+          {runners.length > 0 && <div style={{ display: "flex", marginTop: 25, fontSize: 21, lineHeight: 1.2, color: SOFT }}>
+            {`Then ${runners.join(", ")}${v.ids.length > 3 ? ` +${v.ids.length - 3}` : ""}`}
+          </div>}
+          <div style={{ display: "flex", marginTop: 27, fontSize: 19, color: SOFT }}>
+            {fact ? "Jev’s read, not a fact-check" : "Jev’s opinion, not fact"}
+          </div>
+        </div>
+        {await scatterPanel(scores, v.ids)}
+        <div style={{ display: "flex", position: "absolute", left: 64, bottom: 30, fontSize: 20, color: SOFT }}>politiciansbyjev.vercel.app</div>
+      </div>
+    );
+  }
   return (
-    <Frame strip={canWeigh(scores, "normal") && sure ? await weighStrip(scores, v.ids) : await pileStrip(question, v.ids)}>
+    <Frame strip={await pileStrip(question, v.ids)}>
       <div style={{ display: "flex", flexDirection: "column", flex: 1, paddingRight: 40 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
           <Wordmark size={64} />
@@ -234,23 +274,39 @@ async function verdictCard(question: string, scores: Record<string, number>, v: 
   );
 }
 
+async function nobodyCard(scores: Record<string, number>) {
+  return (
+    <div style={{ display: "flex", position: "relative", width: 1200, height: 630, background: PAPER }}>
+      <div style={{ display: "flex", position: "absolute", left: 64, top: 48, width: 430, flexDirection: "column" }}>
+        <Wordmark size={68} />
+        <div style={{ display: "flex", marginTop: 85, fontFamily: "Archivo Black", fontSize: 58, lineHeight: 1.05, color: INK }}>Jev says: nobody.</div>
+        <div style={{ display: "flex", marginTop: 24, fontSize: 26, lineHeight: 1.2, color: SOFT }}>No one scored high enough to name.</div>
+      </div>
+      {await scatterPanel(scores, [])}
+      <div style={{ display: "flex", position: "absolute", left: 64, bottom: 30, fontSize: 20, color: SOFT }}>politiciansbyjev.vercel.app</div>
+    </div>
+  );
+}
+
 export async function GET(req: Request) {
-  const q = (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, MAX_LEN);
+  const params = new URL(req.url).searchParams;
+  const fixture = isScatterFixture(params.get("fixture") ?? undefined) ? SCATTER_FIXTURE : null;
+  const q = fixture?.question ?? (params.get("q") ?? "").trim().slice(0, MAX_LEN);
 
   let body: React.ReactElement;
   if (!q) {
     body = await home();
-  } else if (limited(req)) {
+  } else if (!fixture && limited(req)) {
     return new Response("Slow down.", { status: 429 });
   } else {
-    const a = await getAnswer(q).catch(() => null);
+    const a = fixture ? { mode: fixture.mode, kind: "opinion" as const, scores: fixture.scores } : await getAnswer(q).catch(() => null);
     if (!a) body = await plain("Ask Jev about America’s 100 most famous politicians.");
     else if ("blocked" in a) body = await plain("Jev won’t touch that one.");
     else {
       const v = verdictFor(a.scores, a.mode);
       if (v) body = await verdictCard(q, a.scores, v, a.mode !== "out", a.kind === "fact");
       else if (a.mode === "strict") body = await plain("Jev isn’t sure enough to name anyone.", "Accusations need 90% or better.");
-      else body = await plain("Jev says: nobody.", undefined, canWeigh(a.scores, a.mode) ? await weighStrip(a.scores, []) : undefined);
+      else body = canScatter(a.scores, a.mode) ? await nobodyCard(a.scores) : await plain("Jev says: nobody.");
     }
   }
 
