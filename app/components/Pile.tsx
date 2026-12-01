@@ -1059,6 +1059,15 @@ export default function Pile({
           </div>
         </main>
         <footer className="mx-auto max-w-3xl px-4 pb-8 text-center *:pointer-events-auto">
+          <div className="mb-4">
+            <a
+              href="https://natepeace.com/games/new-earth/?ct=jev-next"
+              onClick={() => track("next_game", { to: "new-earth" })}
+              className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm font-semibold text-ink transition-colors hover:border-ink-soft"
+            >
+              Next game: New Earth
+            </a>
+          </div>
           <FooterLink />
         </footer>
       </div>
