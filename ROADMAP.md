@@ -29,6 +29,8 @@ Last refreshed: 2026-11-04
 - Dropped 2026-11-02: #9 "set up with your agent" (setup page, copy prompt, Cursor link). Nate: no real use case.
 - Submit Jev! to madewithjev.com, the public gallery of Jev builds (Nate's call; it's public)
 
+- Turbopack build breaks because the node_modules symlink points outside the repo; likely fix is setting `turbopack.root` in next.config. Webpack (`next build --webpack`) works.
+
 ## Shipped
 | # | Item | Value / use case | Depends on | Owner | Status |
 |---|---|---|---|---|---|
