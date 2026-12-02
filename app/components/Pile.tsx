@@ -260,7 +260,7 @@ export default function Pile({
         bank -= STEP;
       }
 
-      const kFly = reduced.current ? 1 : 1 - Math.pow(1 - 0.14, dt / 16.7);
+      const kFly = reduced.current ? 1 : 1 - Math.pow(1 - 0.22, dt / 16.7);
       const kPile = 1 - Math.pow(1 - 0.2, dt / 16.7);
       const box = el.getBoundingClientRect();
       const view = scroller.current?.getBoundingClientRect();
@@ -398,13 +398,22 @@ export default function Pile({
       launched.current.delete(id);
     }
     const now = performance.now();
-    const gap = reduced.current ? 0 : Math.min(90, 900 / Math.max(next.length, 1));
+    const gap = reduced.current ? 0 : Math.min(40, 280 / Math.max(next.length, 1));
     const map = new Map<string, number>();
-    next.forEach((id, i) => map.set(id, launched.current.has(id) ? 0 : now + (i === 0 ? 0 : 180 + i * gap)));
-    // The pour starts as the picks land, about a second for all of it.
-    const drip = reduced.current ? 0 : 900 / Math.max(pour.length, 1);
-    pour.forEach((id, i) => map.set(id, launched.current.has(id) ? 0 : now + 650 + i * drip));
+    next.forEach((id, i) => map.set(id, launched.current.has(id) ? 0 : now + (i === 0 ? 0 : 80 + i * gap)));
+    // Finish the pour early enough for every face to settle within 1.5s.
+    const drip = reduced.current ? 0 : 300 / Math.max(pour.length, 1);
+    pour.forEach((id, i) => map.set(id, launched.current.has(id) ? 0 : now + 300 + i * drip));
     lifted.current = map;
+
+    // Removing picked faces can keep the pile shifting for several seconds.
+    // Freeze untouched bodies once the result appears; direct interaction can
+    // still wake an individual face through the handlers below.
+    if (status !== "idle" && status !== "asking") {
+      for (const [id, b] of bodies.current) {
+        if (!launched.current.has(id)) Matter.Sleeping.set(b, true);
+      }
+    }
 
     sink.current.clear();
     if (status === "done" && (verdict || chart)) {
@@ -883,10 +892,10 @@ export default function Pile({
               <section className="flex flex-col items-center pt-4 sm:pt-8">
                 {slot(top.id, size.hero)}
                 {/* The answer is the biggest thing on screen: name, then how sure. */}
-                <h2 className="rise mt-6 text-center font-logo text-5xl leading-none tracking-[-0.02em] text-balance text-ink [animation-delay:240ms] motion-reduce:[animation-delay:0ms] sm:text-[4rem]">
+                <h2 className="rise mt-6 text-center font-logo text-5xl leading-none tracking-[-0.02em] text-balance text-ink [animation-delay:80ms] motion-reduce:[animation-delay:0ms] sm:text-[4rem]">
                   {top.name}
                 </h2>
-                <p className="rise mt-4 flex items-baseline justify-center gap-2 [animation-delay:300ms] motion-reduce:[animation-delay:0ms]">
+                <p className="rise mt-4 flex items-baseline justify-center gap-2 [animation-delay:120ms] motion-reduce:[animation-delay:0ms]">
                   {sure ? (
                     <>
                       <span className="text-[2rem] leading-none font-semibold tracking-[-0.02em] text-ink">{pct(scores[top.id])}</span>
@@ -897,7 +906,7 @@ export default function Pile({
                   )}
                 </p>
                 {sure && tie && (
-                  <p className="rise mt-1 text-center text-sm text-ink-soft [animation-delay:300ms] motion-reduce:[animation-delay:0ms]">
+                  <p className="rise mt-1 text-center text-sm text-ink-soft [animation-delay:120ms] motion-reduce:[animation-delay:0ms]">
                     {pct(scores[tie.id]) === pct(scores[top.id]) ? "Tied with" : "A near tie with"} {tie.name} at{" "}
                     {pct(scores[tie.id])}
                   </p>

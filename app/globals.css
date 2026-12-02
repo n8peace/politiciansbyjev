@@ -62,7 +62,7 @@ body {
 }
 
 .rise {
-  animation: rise 360ms var(--ease-out) both;
+  animation: rise 240ms var(--ease-out) both;
 }
 
 /* A pile face stays invisible until its photo loads: no gray placeholder dots. */
