@@ -1067,7 +1067,8 @@ export default function Pile({
             )}
           </div>
         </main>
-        <footer className="mx-auto max-w-3xl px-4 pb-8 text-center *:pointer-events-auto">
+        <footer className="relative z-40 mx-auto max-w-3xl px-4 pb-8 text-center *:pointer-events-auto">
+          <div className="mx-auto w-fit rounded-3xl bg-paper/90 px-6 py-3 backdrop-blur-sm">
           <div className="mb-4">
             <a
               href="https://natepeace.com/games/new-earth/?ct=jev-next"
@@ -1078,6 +1079,7 @@ export default function Pile({
             </a>
           </div>
           <FooterLink />
+          </div>
         </footer>
       </div>
 
