@@ -74,6 +74,7 @@ export default async function Home({ searchParams }: Props) {
     name: p.name,
     role: p.role,
     party: p.party,
+    era: p.era,
     img: faceSmallSrc(p.id),
     big: faceSrc(p.id),
   }));

@@ -7,10 +7,19 @@ import { currentRef } from "@/lib/ref";
 import FooterLink from "@/app/components/FooterLink";
 import Share from "@/app/components/Share";
 import { EXAMPLES, at } from "@/lib/site";
-import { LIKELY, pct, verdictFor, type Mode, type Verdict } from "@/lib/verdict";
+import { reasonForWinner } from "@/lib/reason";
+import { LIKELY, pct, verdictFor, type Kind, type Mode, type Verdict } from "@/lib/verdict";
 import { canScatter, placeScatterLabels, scatter, type Party } from "@/lib/scatter";
 
-export type Face = { id: string; name: string; role: string; party: Party; img: string; big: string };
+export type Face = {
+  id: string;
+  name: string;
+  role: string;
+  party: Party;
+  era: "current" | "historic";
+  img: string;
+  big: string;
+};
 
 
 type Pos = { x: number; y: number; a: number; s: number };
@@ -107,7 +116,7 @@ export default function Pile({
   const [status, setStatus] = useState<Status>("idle");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [mode, setMode] = useState<Mode>("normal");
-  const [kind, setKind] = useState<string>("opinion");
+  const [kind, setKind] = useState<Kind>("opinion");
   const [scores, setScores] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
   const [hover, setHover] = useState<Hover | null>(null);
@@ -594,7 +603,7 @@ export default function Pile({
         return;
       }
       setMode(data.mode);
-      setKind(data.kind);
+      setKind(data.kind as Kind);
       setScores(data.scores);
       const v = verdictFor(data.scores, data.mode as Mode);
       setVerdict(v);
@@ -687,6 +696,7 @@ export default function Pile({
   const size = sizes(narrow, width);
   const tie = verdict?.tie ? byId.get(verdict.tie) : null;
   const sure = mode !== "out"; // "out" answers come from a checked list, not a Jev guess
+  const reason = reasonForWinner(asked, top, scores, mode, kind);
   const shareText = top
     ? `Jev picked ${top.name}${sure ? ` (${pct(scores[top.id])})` : ""}: “${asked}”`
     : `“${asked}” on Jev!`;
@@ -909,6 +919,11 @@ export default function Pile({
                   <p className="rise mt-1 text-center text-sm text-ink-soft [animation-delay:120ms] motion-reduce:[animation-delay:0ms]">
                     {pct(scores[tie.id]) === pct(scores[top.id]) ? "Tied with" : "A near tie with"} {tie.name} at{" "}
                     {pct(scores[tie.id])}
+                  </p>
+                )}
+                {reason && (
+                  <p className="rise mt-3 text-center text-sm text-ink-soft [animation-delay:140ms] motion-reduce:[animation-delay:0ms]">
+                    {reason}
                   </p>
                 )}
 
