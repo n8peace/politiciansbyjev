@@ -48,3 +48,6 @@ next-env.d.ts
 
 # seolint reads a copy of the built pages at their public path
 /.seolint/
+
+# decisions log is private
+DECISIONS.md
