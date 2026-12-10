@@ -749,6 +749,9 @@ export default function Pile({
             <a href={at("/play")} className="inline-flex h-11 items-center px-1 hover:text-ink">
               Play
             </a>
+            <a href={at("/questions")} className="hidden h-11 items-center px-1 hover:text-ink sm:inline-flex">
+              Questions
+            </a>
             <a href={at("/how-it-works")} className="inline-flex h-11 items-center px-1 hover:text-ink">
               How it works
             </a>
