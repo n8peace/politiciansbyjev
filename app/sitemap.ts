@@ -13,7 +13,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${HOME_URL}/questions`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
     ...INDEXED.map((q) => ({ url: `${HOME_URL}${questionPath(q)}`, lastModified: new Date("2026-11-17"), changeFrequency: "daily" as const, priority: 0.6 })),
     { url: `${HOME_URL}/credits`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
-    { url: `${HOME_URL}/privacy`, lastModified: new Date("2026-11-17"), changeFrequency: "yearly", priority: 0.1 },
+    { url: `${HOME_URL}/privacy`, lastModified: new Date("2026-12-15"), changeFrequency: "yearly", priority: 0.1 },
     { url: `${HOME_URL}/terms`, lastModified: new Date("2026-11-17"), changeFrequency: "yearly", priority: 0.1 },
   ];
 }

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   openGraph: { siteName: FULL_NAME, type: "website", locale: "en_US", url: "/privacy", images: "/og" },
 };
 
-const UPDATED = "2026-11-17";
+const UPDATED = "2026-12-15";
 
 export default function Privacy() {
   const h2 = "mt-10 text-lg font-semibold tracking-[-0.01em] text-ink";
@@ -20,7 +20,7 @@ export default function Privacy() {
     <PageShell>
       <h1 className="text-[2rem] leading-tight font-semibold tracking-[-0.02em] text-ink">Privacy</h1>
       <p className="mt-2 text-sm text-ink-soft">
-        Updated <time dateTime={UPDATED}>November 17, 2026</time>
+        Updated <time dateTime={UPDATED}>December 15, 2026</time>
       </p>
       <p className="mt-4 text-lg leading-relaxed text-pretty text-ink">
         Politicians by Jev (Jev!) is run by Banana Intelligence. There are no accounts and no cookies. Here is
@@ -38,7 +38,7 @@ export default function Privacy() {
       <p className={body}>
         We use Vercel Web Analytics, which doesn’t use cookies. It counts page views without the question in the
         address, and counts asks and shares by type only, such as whether Jev answered, how a link was shared,
-        or the ?ref= tag on the link you came in on, never with the question text.
+        or the ?ref= tag on the link you came in on, never with the question text. Your browser also keeps the date of your last visit, so we can count how many people come back. It holds no ID and no cookie.
       </p>
 
       <h2 className={h2}>Server logs and limits</h2>
