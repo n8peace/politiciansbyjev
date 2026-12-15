@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import PageShell from "@/app/components/PageShell";
 import { getAnswer } from "@/lib/answer";
 import { faceSrc, politicians } from "@/lib/politicians";
+import { questionDescription, questionTitle } from "@/lib/question-meta";
 import { HOME_URL, askPath, questionBySlug, questionPath, at } from "@/lib/site";
 import { pct, verdictFor } from "@/lib/verdict";
 
@@ -26,19 +27,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!q) return {};
   const { v, scores, mode } = await load(q);
   const path = questionPath(q);
-  const title = `Jev says: ${q}`;
   const name = (id: string) => byId.get(id)!.name;
-  const description = v
-    ? [
-        mode !== "out" ? `${pct(scores[v.ids[0]])} sure.` : "On the public record.",
-        v.ids.length > 1
-          ? `Then ${v.ids.slice(1, 3).map(name).join(" and ")}${v.ids.length > 3 ? `, plus ${v.ids.length - 3} more` : ""}.`
-          : "",
-        "Jev scored all 100. Its opinion, not fact. Blame Jev.",
-      ]
-        .filter(Boolean)
-        .join(" ")
-    : "Jev’s answer to a question people ask a lot, scored across 100 famous US politicians. Jev’s opinion, not fact.";
+  const winnerName = v ? name(v.ids[0]) : null;
+  const title = questionTitle(q, winnerName);
+  const description = questionDescription(
+    winnerName,
+    v ? pct(scores[v.ids[0]]) : null,
+    mode,
+    v ? v.ids.slice(1).map(name) : [],
+  );
   const image = `/og?q=${encodeURIComponent(q)}`;
   return {
     title,
@@ -61,7 +58,7 @@ export default async function QuestionPage({ params }: Props) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    name: `Jev says: ${q}`,
+    name: questionTitle(q, top?.name ?? null),
     url: `${HOME_URL}${questionPath(q)}`,
     isPartOf: { "@type": "WebSite", name: "Jev!", url: HOME_URL },
   };
