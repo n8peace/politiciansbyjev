@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo_Black, Geist } from "next/font/google";
-import { BASE, DESCRIPTION, FULL_NAME, HOME_URL, JEV_URL, KEYWORDS, REPO_URL, SITE_NAME, TITLE, at } from "@/lib/site";
+import { DESCRIPTION, FULL_NAME, HOME_URL, JEV_URL, KEYWORDS, REPO_URL, SITE_NAME, TITLE, at } from "@/lib/site";
 import SiteAnalytics from "@/app/components/SiteAnalytics";
 import "./globals.css";
 
@@ -12,7 +12,7 @@ const logo = Archivo_Black({ variable: "--font-archivo-black", weight: "400", su
 // The base has a path, so "/og" becomes .../games/politicians-by-jev/og. The
 // home page is spelled out: joining "/" onto it would add a trailing slash.
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.VERCEL_ENV ? HOME_URL : `http://localhost:3217${BASE}`),
+  metadataBase: new URL(HOME_URL),
   title: { default: TITLE, template: "%s · Jev!" },
   description: DESCRIPTION,
   applicationName: SITE_NAME,
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   authors: [{ name: "Banana Intelligence", url: "https://bananaintelligence.ai" }],
   creator: "Banana Intelligence",
   category: "entertainment",
-  alternates: { canonical: HOME_URL },
+  alternates: { canonical: HOME_URL, types: { "text/markdown": at("/agents.md") } },
   icons: { icon: { url: at("/icon"), type: "image/png", sizes: "64x64" }, apple: { url: at("/apple-icon"), sizes: "180x180" } },
   openGraph: {
     siteName: FULL_NAME,
