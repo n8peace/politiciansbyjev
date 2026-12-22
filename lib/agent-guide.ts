@@ -5,10 +5,10 @@ Ask any question about America’s 100 most famous politicians. Jev scores all 1
 
 ## Fastest path: JSON
 
-- GET ${siteUrl}/api/v1/ask?q=Best%20president%20ever
+- GET ${siteUrl}/api/v1/ask?q=Best%20president%20ever&top=5
 - POST ${siteUrl}/api/v1/ask with JSON {"question": "Who has the best hair?"}
 
-The response has a status of answered, nobody, or refused. An answered response includes the top pick, all picks with probabilities, a page link, and a share card.
+The response has a status of answered, nobody, or refused. An answered response includes the top pick, picks with probabilities, a page link, and a share card. Omit top to return all picks, or set it from 1 to 100 for a smaller response.
 
 ## MCP
 

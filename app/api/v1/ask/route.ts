@@ -2,6 +2,7 @@ import { askHeadless } from "@/lib/headless";
 import { MAX_LEN } from "@/lib/answer";
 import { limited } from "@/lib/limit";
 import { countCall } from "@/lib/count";
+import { compactHeadless } from "@/lib/headless-top";
 
 // Public JSON API for agents and scripts:
 //   GET  /api/v1/ask?q=Best%20president%20ever
@@ -30,7 +31,8 @@ async function answer(req: Request, question: unknown) {
   try {
     const v = await askHeadless(q);
     countCall(req, "api", v.status);
-    return Response.json(v, { headers: { ...cors, "Cache-Control": "public, s-maxage=3600" } });
+    const compact = compactHeadless(v, new URL(req.url).searchParams.get("top"));
+    return Response.json(compact, { headers: { ...cors, "Cache-Control": "public, s-maxage=3600" } });
   } catch (err) {
     console.error(err);
     countCall(req, "api", "error");
