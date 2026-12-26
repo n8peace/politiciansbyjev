@@ -2,6 +2,7 @@ import type { Kind, Mode } from "@/lib/verdict";
 
 type Winner = {
   id: string;
+  name: string;
   party: "R" | "D" | "I" | "Other" | "None";
   role: string;
   era: "current" | "historic";
@@ -59,5 +60,16 @@ export function reasonForWinner(
   if (!Number.isFinite(score) || Object.values(scores).some((other) => other > score)) return null;
 
   const fact = matchingFact(question.trim().toLowerCase(), winner);
-  return fact ? `Why: This ${fact} got Jev’s top score.` : null;
+  const subject = fact ? `this ${fact}` : winner.name;
+  const next = Math.max(
+    ...Object.entries(scores)
+      .filter(([id, other]) => id !== winner.id && Number.isFinite(other))
+      .map(([, other]) => other),
+  );
+  if (!Number.isFinite(next)) return `Why: Jev gave ${subject} its top score.`;
+  if (next === score) return `Why: ${subject[0].toUpperCase()}${subject.slice(1)} tied for Jev’s top score.`;
+
+  const margin = Math.round((score - next) * 100);
+  const lead = margin < 1 ? "less than 1 point" : `${margin} ${margin === 1 ? "point" : "points"}`;
+  return `Why: Jev scored ${subject} ${lead} above the next closest politician.`;
 }

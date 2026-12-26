@@ -10,11 +10,24 @@ const scores = { "abraham-lincoln": 0.94, "george-washington": 0.89 };
 test("explains a winner only when the question matches a roster fact", () => {
   assert.equal(
     reasonForWinner("Best president ever", byId.get("abraham-lincoln"), scores, "normal", "opinion"),
-    "Why: This 16th President got Jev’s top score.",
+    "Why: Jev scored this 16th President 5 points above the next closest politician.",
   );
   assert.equal(
     reasonForWinner("Who would be funniest at dinner?", byId.get("abraham-lincoln"), scores, "normal", "opinion"),
-    null,
+    "Why: Jev scored Abraham Lincoln 5 points above the next closest politician.",
+  );
+});
+
+test("explains a tied top score without inventing a margin", () => {
+  assert.equal(
+    reasonForWinner(
+      "Best president ever",
+      byId.get("abraham-lincoln"),
+      { ...scores, "george-washington": 0.94 },
+      "normal",
+      "opinion",
+    ),
+    "Why: This 16th President tied for Jev’s top score.",
   );
 });
 
