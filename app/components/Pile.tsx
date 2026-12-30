@@ -654,16 +654,15 @@ export default function Pile({
     return () => window.removeEventListener("popstate", onPop);
   }, [ask, clear]);
 
-  // Shared links (?q=...) ask on load, once the pile has landed. The answer is
-  // usually cached, so this is quick.
+  // Shared links (?q=...) ask as soon as the pile's first settled frame is ready.
+  // The physics effect already settles it before signaling ready.
   useEffect(() => {
-    if (!initialQuestion) return;
-    const t = setTimeout(
-      () => ask(initialQuestion, initialAnswer ? "none" : "replace", initialAnswer ? "fixture" : "link", initialAnswer ?? undefined),
-      prefersReducedMotion() ? 0 : 900,
+    if (!initialQuestion || !ready) return;
+    const frame = requestAnimationFrame(() =>
+      ask(initialQuestion, initialAnswer ? "none" : "replace", initialAnswer ? "fixture" : "link", initialAnswer ?? undefined),
     );
-    return () => clearTimeout(t);
-  }, [ask, initialAnswer, initialQuestion]);
+    return () => cancelAnimationFrame(frame);
+  }, [ask, initialAnswer, initialQuestion, ready]);
 
   // Tooltips from a tap fade on their own; mouse hover clears on leave.
   useEffect(() => {
